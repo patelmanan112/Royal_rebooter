@@ -275,7 +275,7 @@
             
             <div class="weather-details">
                 <div class="detail-card">
-                    <div class="detail-value" id="feelsLike">--°C</div>
+                    <div class="detail-value" id="feelsLike">--</div>
                     <div class="detail-label">Feels Like</div>
                 </div>
                 <div class="detail-card">
@@ -357,7 +357,7 @@
                 console.log("🌤️ Getting weather data from API...");
                 
                 // FIXED: Correct API parameters to get all needed data
-                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=temperature_2m,relativehumidity_2m,pressure_msl,apparent_temperature,windspeed_10m,weathercode&timezone=auto`;
+                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,surface_pressure,wind_speed_10m,weather_code&hourly=&daily=&timezone=auto`;
                 
                 console.log("🌐 Calling Weather API:", weatherUrl);
                 
@@ -432,15 +432,7 @@
         function displayWeatherData(locationName, latitude, longitude, weatherData) {
             console.log("🎨 Displaying weather data...");
             
-            const current = weatherData.current_weather;
-            const hourly = weatherData.hourly;
-            
-            // Find current hour index
-            const currentTime = current.time;
-            const currentIndex = hourly.time.findIndex(time => time === currentTime);
-            
-            console.log("⏰ Current time index:", currentIndex);
-            console.log("📊 Hourly data:", hourly);
+            const current = weatherData.current;
             
             // Update location information
             document.getElementById('locationName').textContent = locationName;
@@ -448,38 +440,23 @@
                 `Latitude: ${latitude.toFixed(4)}, Longitude: ${longitude.toFixed(4)}`;
             
             // Update weather information
-            document.getElementById('temperature').textContent = `${Math.round(current.temperature)}°C`;
+            document.getElementById('temperature').textContent = `${Math.round(current.temperature_2m)}°C`;
             
-            const weatherInfo = getWeatherDescriptionAndIcon(current.weathercode);
+            const weatherInfo = getWeatherDescriptionAndIcon(current.weather_code);
             document.getElementById('description').textContent = weatherInfo.description;
             document.getElementById('weatherIcon').innerHTML = `<i class="fas fa-${weatherInfo.icon}"></i>`;
             
-            // FIXED: Get humidity, pressure, and feels like from hourly data
-            let humidity = '--';
-            let pressure = '--';
-            let feelsLike = '--';
+            // Get humidity, pressure, and feels like from current data
+            const humidity = current.relative_humidity_2m ? `${current.relative_humidity_2m}%` : '--%';
+            const pressure = current.surface_pressure ? `${Math.round(current.surface_pressure)} hPa` : '-- hPa';
             
-            if (currentIndex !== -1) {
-                // Get humidity
-                if (hourly.relativehumidity_2m && hourly.relativehumidity_2m[currentIndex] !== undefined) {
-                    humidity = `${hourly.relativehumidity_2m[currentIndex]}%`;
-                }
-                
-                // Get pressure
-                if (hourly.pressure_msl && hourly.pressure_msl[currentIndex] !== undefined) {
-                    pressure = `${Math.round(hourly.pressure_msl[currentIndex])} hPa`;
-                }
-                
-                // Get feels like temperature
-                if (hourly.apparent_temperature && hourly.apparent_temperature[currentIndex] !== undefined) {
-                    feelsLike = `${Math.round(hourly.apparent_temperature[currentIndex])}°C`;
-                }
-            }
+            // FIXED: Get descriptive "Feels Like" term
+            const feelsLikeDescription = getFeelsLikeDescription(current.temperature_2m, current.relative_humidity_2m, current.wind_speed_10m);
             
             // Update detailed weather information
-            document.getElementById('feelsLike').textContent = feelsLike;
+            document.getElementById('feelsLike').textContent = feelsLikeDescription;
             document.getElementById('humidity').textContent = humidity;
-            document.getElementById('windSpeed').textContent = `${current.windspeed} km/h`;
+            document.getElementById('windSpeed').textContent = `${current.wind_speed_10m} km/h`;
             document.getElementById('pressure').textContent = pressure;
             
             // Update last updated time
@@ -493,7 +470,36 @@
             showWeatherResult();
             
             console.log("✅ Weather display completed!");
-            console.log("📈 Final data - Humidity:", humidity, "Pressure:", pressure, "Feels Like:", feelsLike);
+            console.log("📈 Final data - Humidity:", humidity, "Pressure:", pressure, "Feels Like:", feelsLikeDescription);
+        }
+
+        function getFeelsLikeDescription(temperature, humidity, windSpeed) {
+            // Calculate heat index for hot conditions
+            let feelsLikeTemp = temperature;
+            
+            if (temperature >= 27 && humidity >= 40) {
+                // Simplified heat index calculation
+                feelsLikeTemp = temperature + 0.1 * humidity;
+            }
+            
+            // Adjust for wind chill in cold conditions
+            if (temperature <= 10 && windSpeed > 5) {
+                // Simplified wind chill calculation
+                feelsLikeTemp = temperature - (windSpeed * 0.2);
+            }
+            
+            // Determine descriptive term based on feels like temperature
+            if (feelsLikeTemp >= 35) return "Scorching";
+            if (feelsLikeTemp >= 30) return "Very Hot";
+            if (feelsLikeTemp >= 27) return "Hot";
+            if (feelsLikeTemp >= 24) return "Warm";
+            if (feelsLikeTemp >= 21) return "Pleasant";
+            if (feelsLikeTemp >= 18) return "Mild";
+            if (feelsLikeTemp >= 15) return "Cool";
+            if (feelsLikeTemp >= 10) return "Chilly";
+            if (feelsLikeTemp >= 5) return "Cold";
+            if (feelsLikeTemp >= 0) return "Very Cold";
+            return "Freezing";
         }
 
         function getWeatherDescriptionAndIcon(weatherCode) {
